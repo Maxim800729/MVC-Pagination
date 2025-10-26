@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <title>Teachers</title>
+    <style>
+        body{font-family:Arial,sans-serif}
+        .bar{display:flex;gap:10px;margin:10px 0;align-items:center}
+        .btn{border:3px solid #000;padding:6px 10px;text-decoration:none;display:inline-block}
+        .green{background:#1a991a;color:#fff}
+        .red{background:#c91919;color:#fff}
+        .blue{background:#1943c9;color:#fff}
+        table{border-collapse:collapse;width:100%}
+        th,td{border:1px solid #000;padding:6px 10px}
+        th.sortable{cursor:pointer;background:#f2f2f2;user-select:none}
+        .row-actions{display:flex;gap:8px}
+        .sm{padding:3px 8px;border:2px solid #000}
+        .warn{background:#f6a31a}
+        .danger{background:#eee}
+        input.inline{width:95%; box-sizing:border-box}
+        .pager{display:flex;gap:6px;margin:10px 0}
+        .pager button{border:1px solid #000;padding:6px 10px;background:#fff}
+        .pager button.active{background:#1943c9;color:#fff}
+        .filters{display:flex;gap:14px;align-items:center;margin:10px 0}
+        .radios{display:flex;gap:10px}
+    </style>
+</head>
+<body>
+
+<div class="bar">
+    <a href="#" id="btnSeed" class="btn green">Add All</a>
+    <a href="#" id="btnClear" class="btn red">Clear</a>
+    <a href="#" id="btnAddOne" class="btn blue">Add</a>
+
+    <input id="search" placeholder="Search teacher" style="margin-left:10px; padding:6px 10px; width:260px">
+</div>
+
+<div class="filters">
+    <div class="radios">
+        <label><input type="radio" name="field" value="all" checked> All</label>
+        <label><input type="radio" name="field" value="id"> Id</label>
+        <label><input type="radio" name="field" value="name"> Name</label>
+        <label><input type="radio" name="field" value="surname"> Surname</label>
+        <label><input type="radio" name="field" value="email"> Email</label>
+        <label><input type="radio" name="field" value="age"> Age</label>
+    </div>
+
+    <div>
+        Show per page:
+        <select id="pageSize">
+            <option>10</option>
+            <option>20</option>
+            <option selected>30</option>
+            <option>50</option>
+        </select>
+    </div>
+</div>
+
+<table id="grid">
+    <thead>
+    <tr>
+        <th class="sortable" data-col="id">Id</th>
+        <th class="sortable" data-col="firstName">Name</th>
+        <th class="sortable" data-col="lastName">Surname</th>
+        <th class="sortable" data-col="email">Email</th>
+        <th class="sortable" data-col="age">Age</th>
+        <th>Btns</th>
+    </tr>
+    </thead>
+    <tbody></tbody>
+</table>
+
+<div id="pager" class="pager"></div>
+
+<script>
+    const API = '/api/teachers';
+
+    const state = { page: 1, size: 30, sort: 'id', dir: 'asc', q: '', field: 'all', totalPages: 1 };
+
+    const tbody = document.querySelector('#grid tbody');
+    const ths = document.querySelectorAll('#grid th.sortable');
+    const pager = document.getElementById('pager');
+    const pageSize = document.getElementById('pageSize');
+    const search = document.getElementById('search');
+    const fieldRadios = document.querySelectorAll('input[name="field"]');
+
+    function renderRow(t) {
+        const tr = document.createElement('tr');
+        tr.dataset.id = t.id;
+        tr.innerHTML = `
+    <td class="c-id">${t.id}</td>
+    <td class="c-firstName">${t.firstName}</td>
+    <td class="c-lastName">${t.lastName}</td>
+    <td class="c-email">${t.email ?? ''}</td>
+    <td class="c-age">${t.age}</td>
+    <td class="row-actions">
+      <button class="sm danger btn-delete">Delete</button>
+      <button class="sm warn btn-edit">Edit</button>
+    </td>`;
+        return tr;
+    }
+
+    function renderPager() {
+        pager.innerHTML = '';
+        const tp = state.totalPages;
+        const cp = state.page;
+        const start = Math.max(1, cp - 2);
+        const end = Math.min(tp, start + 4);
+        for (let i = start; i <= end; i++) {
+            const b = document.createElement('button');
+            b.textContent = i;
+            if (i === cp) b.classList.add('active');
+            b.addEventListener('click', () => { state.page = i; load(); });
+            pager.appendChild(b);
+        }
+    }
+
+    async function load() {
+        const p = new URLSearchParams({ page: state.page, size: state.size, sort: state.sort, dir: state.dir });
+        if (state.q) { p.set('q', state.q); p.set('field', state.field); }
+
+        const res = await fetch(`${API}?${p.toString()}`);
+        const data = await res.json(); // PageResponse<Teacher>
+
+        state.page = data.page;
+        state.size = data.size;
+        state.totalPages = data.totalPages;
+
+        tbody.innerHTML = '';
+        data.content.forEach(t => tbody.appendChild(renderRow(t)));
+        renderPager();
+    }
+
+    ths.forEach(th => th.addEventListener('click', () => {
+        const col = th.dataset.col;
+        if (state.sort === col) state.dir = state.dir === 'asc' ? 'desc' : 'asc';
+        else { state.sort = col; state.dir = 'asc'; }
+        state.page = 1; load();
+    }));
+
+    pageSize.addEventListener('change', () => {
+        state.size = parseInt(pageSize.value, 10); state.page = 1; load();
+    });
+
+    let tId;
+    search.addEventListener('input', () => {
+        clearTimeout(tId);
+        tId = setTimeout(() => { state.q = search.value.trim(); state.page = 1; load(); }, 300);
+    });
+
+    fieldRadios.forEach(r => r.addEventListener('change', () => {
+        state.field = document.querySelector('input[name="field"]:checked').value;
+        state.page = 1; load();
+    }));
+
+    document.getElementById('btnSeed').addEventListener('click', async (e) => {
+        e.preventDefault(); await fetch(`${API}/seed?size=30`, { method: 'POST' }); state.page = 1; load();
+    });
+
+    document.getElementById('btnClear').addEventListener('click', async (e) => {
+        e.preventDefault(); if (!confirm('Clear all?')) return;
+        await fetch(API, { method: 'DELETE' }); state.page = 1; load();
+    });
+
+    document.getElementById('btnAddOne').addEventListener('click', async (e) => {
+        e.preventDefault();
+        const firstName = prompt('First name:', 'John'); if (firstName == null) return;
+        const lastName  = prompt('Last name:',  'Doe');  if (lastName  == null) return;
+        const email     = prompt('Email:', 'john.doe@example.com'); if (email == null) return;
+        const age       = parseInt(prompt('Age:', '30') || '0', 10);
+
+        const res = await fetch(API, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ firstName, lastName, email, age })
+        });
+        if (res.ok) load();
+    });
+
+    tbody.addEventListener('click', async (e) => {
+        const tr = e.target.closest('tr'); if (!tr) return;
+        const id = tr.dataset.id;
+
+        if (e.target.classList.contains('btn-delete')) {
+            if (!confirm(`Delete #${id}?`)) return;
+            const res = await fetch(`${API}/${id}`, { method: 'DELETE' });
+            if (res.ok) tr.remove();
+            return;
+        }
+
+        if (e.target.classList.contains('btn-edit')) {
+            const btn = e.target;
+            const isEditing = btn.dataset.mode === 'edit';
+            if (!isEditing) {
+                const fn = tr.querySelector('.c-firstName');
+                const ln = tr.querySelector('.c-lastName');
+                const em = tr.querySelector('.c-email');
+                const ag = tr.querySelector('.c-age');
+                fn.innerHTML = `<input class="inline" value="${fn.textContent.trim()}">`;
+                ln.innerHTML = `<input class="inline" value="${ln.textContent.trim()}">`;
+                em.innerHTML = `<input type="email" class="inline" value="${em.textContent.trim()}">`;
+                ag.innerHTML = `<input class="inline" value="${ag.textContent.trim()}">`;
+                btn.textContent = 'Save'; btn.dataset.mode = 'edit';
+            } else {
+                const fn = tr.querySelector('.c-firstName input').value.trim();
+                const ln = tr.querySelector('.c-lastName input').value.trim();
+                const em = tr.querySelector('.c-email input').value.trim();
+                const ag = parseInt(tr.querySelector('.c-age input').value.trim() || '0', 10);
+
+                const res = await fetch(`${API}/${id}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ firstName: fn, lastName: ln, email: em, age: ag })
+                });
+                if (res.ok) {
+                    const u = await res.json();
+                    tr.querySelector('.c-firstName').textContent = u.firstName;
+                    tr.querySelector('.c-lastName').textContent  = u.lastName;
+                    tr.querySelector('.c-email').textContent     = u.email;
+                    tr.querySelector('.c-age').textContent       = u.age;
+                    btn.textContent = 'Edit'; btn.dataset.mode = '';
+                } else alert('Update failed');
+            }
+        }
+    });
+
+    load();
+</script>
+</body>
+</html>
